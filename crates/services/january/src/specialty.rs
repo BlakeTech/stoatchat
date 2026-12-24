@@ -41,6 +41,8 @@ impl SpecialtySitesGenerator {
             description: None,
             image: None,
             video: None,
+            images: None,
+            videos: None,
             site_name: Some(json.provider_name),
             icon_url: Some(json.thumbnail_url),
             colour: None,
@@ -102,7 +104,14 @@ impl SpecialtySitesGenerator {
                         url: video_item.url.clone(),
                         width: video_item.width,
                         height: video_item.height,
-                    })
+                    });
+                    image = Some(Image {
+                        url: video_item.thumbnail_url.clone(),
+                        width: video_item.width,
+                        height: video_item.height,
+                        size: revolt_models::v0::ImageSize::Large,
+                        animated: false,
+                    });
                 }
                 FxTwitterMediaElement::Photo(photo_item) => {
                     image = Some(Image {
@@ -115,6 +124,66 @@ impl SpecialtySitesGenerator {
                 }
             }
         }
+
+        // Every photo of a multi-photo post (X allows up to 20), for the gallery
+        let images: Option<Vec<Image>> = target_element
+            .and_then(|media| media.all.as_ref())
+            .map(|all| {
+                all.iter()
+                    .filter_map(|item| match item {
+                        FxTwitterMediaElement::Photo(photo_item) => Some(Image {
+                            url: photo_item.url.clone(),
+                            width: photo_item.width,
+                            height: photo_item.height,
+                            size: revolt_models::v0::ImageSize::Large,
+                            animated: false,
+                        }),
+                        _ => None,
+                    })
+                    .take(20)
+                    .collect::<Vec<_>>()
+            })
+            .filter(|images| images.len() > 1);
+
+        // Every video of a post with several videos (X allows up to 4; mixed with photos is not possible)
+        let videos: Option<Vec<Video>> = target_element
+            .and_then(|media| media.all.as_ref())
+            .map(|all| {
+                all.iter()
+                    .filter_map(|item| match item {
+                        FxTwitterMediaElement::Video(video_item) => Some(Video {
+                            url: video_item.url.clone(),
+                            width: video_item.width,
+                            height: video_item.height,
+                        }),
+                        _ => None,
+                    })
+                    .take(20)
+                    .collect::<Vec<_>>()
+            })
+            .filter(|videos| videos.len() > 1);
+        // For several videos, `images` holds each video's poster (same order as `videos`)
+        let images: Option<Vec<Image>> = if videos.is_some() {
+            target_element
+                .and_then(|media| media.all.as_ref())
+                .map(|all| {
+                    all.iter()
+                        .filter_map(|item| match item {
+                            FxTwitterMediaElement::Video(video_item) => Some(Image {
+                                url: video_item.thumbnail_url.clone(),
+                                width: video_item.width,
+                                height: video_item.height,
+                                size: revolt_models::v0::ImageSize::Large,
+                                animated: false,
+                            }),
+                            _ => None,
+                        })
+                        .take(20)
+                        .collect::<Vec<_>>()
+                })
+        } else {
+            images
+        };
 
         let url = format!(
             "https://x.com/{}/status/{id}",
@@ -149,6 +218,8 @@ impl SpecialtySitesGenerator {
             description: Some(maintext),
             image,
             video,
+            images,
+            videos,
             site_name: Some("X".to_string()),
             icon_url: twitter.author.avatar_url,
             colour: Some("#1DA1F2".to_string()),
@@ -202,6 +273,8 @@ impl SpecialtySitesGenerator {
             title: oembed.title,
             description: None,
             image: None,
+            images: None,
+            videos: None,
             video: Some(Video {
                 url: src.to_string(),
                 width: oembed.width,

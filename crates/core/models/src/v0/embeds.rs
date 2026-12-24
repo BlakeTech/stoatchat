@@ -151,6 +151,12 @@ auto_derived!(
         /// Embedded video
         #[serde(skip_serializing_if = "Option::is_none")]
         pub video: Option<Video>,
+        /// Every image of a multi-image post, the first one included
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub images: Option<Vec<Image>>,
+        /// Every video of a post with several videos, the first one included
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub videos: Option<Vec<Video>>,
 
         /// Site name
         #[serde(skip_serializing_if = "Option::is_none")]
