@@ -64,6 +64,8 @@ pub async fn create_website_embed(original_url: &str, document: &str) -> Option<
 
     // build metadata
     let mut metadata = WebsiteMetadata {
+        images: None,
+        videos: None,
         title: meta
             .remove("og:title")
             .or_else(|| meta.remove("twitter:title"))

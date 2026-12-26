@@ -41,6 +41,8 @@ impl SpecialtySitesGenerator {
             description: None,
             image: None,
             video: None,
+            images: None,
+            videos: None,
             site_name: Some(json.provider_name),
             icon_url: Some(json.thumbnail_url),
             colour: None,
@@ -102,7 +104,14 @@ impl SpecialtySitesGenerator {
                         url: video_item.url.clone(),
                         width: video_item.width,
                         height: video_item.height,
-                    })
+                    });
+                    image = Some(Image {
+                        url: video_item.thumbnail_url.clone(),
+                        width: video_item.width,
+                        height: video_item.height,
+                        size: revolt_models::v0::ImageSize::Large,
+                        animated: false,
+                    });
                 }
                 FxTwitterMediaElement::Photo(photo_item) => {
                     image = Some(Image {
@@ -115,6 +124,76 @@ impl SpecialtySitesGenerator {
                 }
             }
         }
+
+        // Every photo of a multi-photo post (X allows up to 20), for the gallery
+        let images: Option<Vec<Image>> = target_element
+            .and_then(|media| media.all.as_ref())
+            .map(|all| {
+                all.iter()
+                    .filter_map(|item| match item {
+                        FxTwitterMediaElement::Photo(photo_item) => Some(Image {
+                            url: photo_item.url.clone(),
+                            width: photo_item.width,
+                            height: photo_item.height,
+                            size: revolt_models::v0::ImageSize::Large,
+                            animated: false,
+                        }),
+                        _ => None,
+                    })
+                    .take(20)
+                    .collect::<Vec<_>>()
+            })
+            .filter(|images| images.len() > 1);
+
+        // A post with several items of which at least one is a video: `images` holds each item's
+        // picture (the photo itself, or the video's poster) and `videos` the video at the same
+        // position, or nothing where the item is a photo (X allows up to 20 items)
+        let mixed: Option<(Vec<Image>, Vec<Option<Video>>)> = target_element
+            .and_then(|media| media.all.as_ref())
+            .and_then(|all| {
+                if all.len() < 2
+                    || !all
+                        .iter()
+                        .any(|item| matches!(item, FxTwitterMediaElement::Video(_)))
+                {
+                    return None;
+                }
+                let mut pictures = Vec::new();
+                let mut clips = Vec::new();
+                for item in all.iter().take(20) {
+                    match item {
+                        FxTwitterMediaElement::Video(video_item) => {
+                            pictures.push(Image {
+                                url: video_item.thumbnail_url.clone(),
+                                width: video_item.width,
+                                height: video_item.height,
+                                size: revolt_models::v0::ImageSize::Large,
+                                animated: false,
+                            });
+                            clips.push(Some(Video {
+                                url: video_item.url.clone(),
+                                width: video_item.width,
+                                height: video_item.height,
+                            }));
+                        }
+                        FxTwitterMediaElement::Photo(photo_item) => {
+                            pictures.push(Image {
+                                url: photo_item.url.clone(),
+                                width: photo_item.width,
+                                height: photo_item.height,
+                                size: revolt_models::v0::ImageSize::Large,
+                                animated: false,
+                            });
+                            clips.push(None);
+                        }
+                    }
+                }
+                Some((pictures, clips))
+            });
+        let (images, videos) = match mixed {
+            Some((pictures, clips)) => (Some(pictures), Some(clips)),
+            None => (images, None),
+        };
 
         let url = format!(
             "https://x.com/{}/status/{id}",
@@ -149,6 +228,8 @@ impl SpecialtySitesGenerator {
             description: Some(maintext),
             image,
             video,
+            images,
+            videos,
             site_name: Some("X".to_string()),
             icon_url: twitter.author.avatar_url,
             colour: Some("#1DA1F2".to_string()),
@@ -202,6 +283,8 @@ impl SpecialtySitesGenerator {
             title: oembed.title,
             description: None,
             image: None,
+            images: None,
+            videos: None,
             video: Some(Video {
                 url: src.to_string(),
                 width: oembed.width,
